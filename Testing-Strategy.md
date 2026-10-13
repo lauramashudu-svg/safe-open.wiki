@@ -1,1 +1,1 @@
-Testing Strategy
+Unit tests, test fixtures, edge cases and how to run the tests.
