@@ -1,1 +1,27 @@
 Unit tests, test fixtures, edge cases and how to run the tests.
+
+<html>
+<body>
+<!--StartFragment--><html><head></head><body><h1><span>Testing Strategy</span></h1><h2><span>1. Purpose</span></h2><p><span>Testing is used to verify that Safe-Open behaves as expected, handles invalid inputs safely and produces consistent results.</span></p><p><span>The project will use automated tests where practical, with pytest as the planned testing framework.</span></p><h2><span>2. Testing Objectives</span></h2><p><span>The testing strategy aims to:</span></p><ul><li><p><span>Verify file intake validation.</span></p></li><li><p><span>Confirm SHA-256 calculation.</span></p></li><li><p><span>Test file signature detection.</span></p></li><li><p><span>Test format-specific analysers.</span></p></li><li><p><span>Verify scoring rules.</span></p></li><li><p><span>Verify report generation.</span></p></li><li><p><span>Confirm that expected errors are handled safely.</span></p></li><li><p><span>Reduce regressions as new features are added.</span></p></li></ul><h2><span>3. Types of Testing</span></h2><h3><span>3.1 Unit Testing</span></h3><p><span>Unit tests examine one function or module at a time.</span></p><p><span>Examples include testing the SHA-256 calculation, size validation and risk-scoring rules.</span></p><h3><span>3.2 Integration Testing</span></h3><p><span>Integration tests verify that modules work together.</span></p><p><span>For example, an integration test can confirm that file intake results are passed into the analysis process and that the resulting findings reach the reporting module.</span></p><h3><span>3.3 Negative Testing</span></h3><p><span>Negative tests verify that the application handles invalid or unexpected input correctly.</span></p><p><span>Examples include missing files, unsupported extensions, empty files and malformed archives.</span></p><h3><span>3.4 Regression Testing</span></h3><p><span>Regression tests are rerun after changes to ensure previously working behaviour remains correct.</span></p><h2><span>4. Planned Test Cases</span></h2>
+Area | Test case | Expected behaviour
+-- | -- | --
+Intake | Existing supported file | Metadata is returned
+Intake | Missing path | Clear error is returned
+Intake | Directory instead of file | Rejected
+Intake | Empty file | Rejected
+Intake | File over size limit | Rejected
+Intake | Unsupported extension | Rejected
+Hashing | Same file contents | Same SHA-256 hash
+Generic analyser | Matching signature and extension | No mismatch finding
+Generic analyser | Signature differs from extension | Mismatch finding
+PDF analyser | Relevant suspicious indicator | Finding recorded
+Office analyser | Macro-related indicator | Finding recorded where detectable
+Archive analyser | Suspicious path in ZIP | Finding recorded
+Scoring | No findings | Lowest applicable risk score
+Scoring | Higher-severity findings | Score reflects defined rules
+Reporting | Completed assessment | Report contains expected fields
+Error handling | Malformed input | Error handled without crashing unexpectedly
+
+<p><span>These are planned test cases. They should only be marked as passing after they have actually been implemented and executed.</span></p><h2><span>5. Test Data and Safety</span></h2><p><span>Tests should use small, controlled fixtures created specifically for testing.</span></p><ul><li><p><span>Do not use real malware on a personal computer.</span></p></li><li><p><span>Do not execute suspicious files.</span></p></li><li><p><span>Use harmless synthetic files with deliberately mismatched extensions to test signature checks.</span></p></li><li><p><span>Create test archives containing harmless filenames that demonstrate path traversal patterns.</span></p></li><li><p><span>Avoid uploading private or sensitive documents to external services.</span></p></li></ul><p><span>A test fixture that simulates a suspicious characteristic does not necessarily reproduce a real malware sample.</span></p><h2><span>6. Running Tests</span></h2><p><span>After pytest has been installed and tests have been created, run the test suite from the project root:</span></p><pre><code><span>python -m pytest -v</span></code></pre><p><span>A successful run should report that the expected tests passed. Failed tests should be investigated before the associated issue is marked Done.</span></p><h2><span>7. Definition of Done</span></h2><p><span>A feature can be considered complete when:</span></p><ul><li><p><span>The implementation meets its acceptance criteria.</span></p></li><li><p><span>Relevant automated tests have been written.</span></p></li><li><p><span>Tests pass locally.</span></p></li><li><p><span>Expected errors are handled.</span></p></li><li><p><span>Documentation is updated where necessary.</span></p></li><li><p><span>The changes are committed and pushed to the repository.</span></p></li></ul><h2><span>8. Known Limitations</span></h2><p><span>Static analysis cannot identify every possible threat. Some indicators may produce false positives, while other threats may not be detected.</span></p><p><span>Testing demonstrates expected behaviour for the tested cases; it does not prove that the application detects all malicious files.</span></p></body></html><!--EndFragment-->
+</body>
+</html>
