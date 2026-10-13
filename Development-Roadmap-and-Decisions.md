@@ -1,1 +1,1 @@
-Development Roadmap and Decisions
+Milestones, key design decisions, known limitations and future improvements.
