@@ -1,1 +1,1 @@
-System Architecture
+Components, responsibilities, dependencies and the relationship between intake, analysers, scoring and reporting.
