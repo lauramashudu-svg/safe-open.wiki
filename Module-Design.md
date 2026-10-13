@@ -1,1 +1,1 @@
-Module Design
+Each Python file, its purpose, inputs, outputs and responsibilities.
