@@ -1,1 +1,1 @@
-File Scanning Workflow
+The sequence of steps followed when a user submits a file.
