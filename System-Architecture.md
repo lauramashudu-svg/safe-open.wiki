@@ -120,13 +120,7 @@ Checks include:
 
 Archive processing uses resource limits to reduce the risk of excessive memory use or decompression workloads.
 
-### 3.7 Reputation Analysis — `src/analysers/reputation.py`
-
-This module is currently a placeholder for possible future hash-based reputation lookups.
-
-External reputation checks are not implemented in the current version. If introduced later, this feature should be optional, handle service failures, and clearly disclose any sharing of file hashes with external providers.
-
-### 3.8 Risk Scoring — `src/scoring.py`
+### 3.7 Risk Scoring — `src/scoring.py`
 
 Converts findings into a numerical risk assessment.
 
@@ -139,7 +133,7 @@ Responsibilities:
 
 The score is a heuristic used to prioritise review. It is not a probability of infection or a definitive malware classification.
 
-### 3.9 Reporting — `src/report.py`
+### 3.8 Reporting — `src/report.py`
 
 Formats scan results for presentation and storage.
 
