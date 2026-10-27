@@ -2,177 +2,230 @@ Components, responsibilities, dependencies and the relationship between intake, 
 
 # System Architecture
 
+This page describes Safe-Open's current architecture, component responsibilities, data flow, security principles, and potential future extensions.
+
 ## 1. Overview
 
-Safe-Open uses a modular architecture. Each module is responsible for a specific part of the scanning process.
+Safe-Open is a Python-based static file analysis tool. It validates files, calculates SHA-256 hashes, checks file signatures, examines supported file formats for suspicious indicators, assigns a heuristic risk score, and generates scan reports.
 
-The main application coordinates the workflow, while the intake module validates the file, the analysers inspect supported formats, the scoring module evaluates findings and the reporting module presents the results.
+The application uses a modular architecture. The main module coordinates the workflow, while dedicated modules handle intake, format-specific analysis, scoring, and reporting.
 
-The architecture is designed to make the application easier to maintain, test and extend.
+The current implementation is a command-line application. Its modular design provides a foundation for a future web interface, desktop application, or both.
+
+**Security note:** Safe-Open identifies suspicious indicators; it does not establish a definitive malware verdict.
 
 ## 2. Architecture Diagram
 
 ```mermaid
 flowchart TD
-    A[User selects file] --> B[main.py - User interface]
-    B --> C[intake.py - Validation and hashing]
-    C --> D[generic.py - Generic file checks]
-    D --> E{Detected file format}
-    E --> F[pdf.py - PDF analysis]
-    E --> G[office.py - Office analysis]
-    E --> H[archive.py - ZIP analysis]
-    D -. Optional .-> I[reputation.py - Hash lookup]
-    F --> J[scoring.py - Risk assessment]
-    G --> J
-    H --> J
-    I --> J
-    J --> K[report.py - Report generation]
-    K --> L[Findings shown to user]
+    A[User provides file path] --> B[src/main.py]
+    B --> C[src/intake.py]
+    C --> D{Input valid?}
+    D -- No --> E[Display error]
+    D -- Yes --> F[src/analysers/generic.py]
+    F --> G{File type and signature}
+    G --> H[src/analysers/pdf.py]
+    G --> I[src/analysers/office.py]
+    G --> J[src/analysers/archive.py]
+    H --> K[Collect findings]
+    I --> K
+    J --> K
+    K --> L[src/scoring.py]
+    L --> M[src/report.py]
+    M --> N[Terminal report]
+    M --> O[JSON report]
 ```
 
-This diagram represents the intended architecture. Some components are still planned and will be connected as implementation progresses.
+The diagram shows the main processing flow. The actual analyser selected depends on the file type, and some legacy Office formats receive limited analysis.
 
 ## 3. Component Responsibilities
 
-### 3.1 User Interface — `src/main.py`
+### 3.1 Application Entry Point — `src/main.py`
 
-The main module is the application's entry point.
+Coordinates the command-line scanning workflow.
 
 Responsibilities:
 
-- Display the application name.
-- Ask the user for a file path.
-- Call the intake module.
-- Coordinate the analysis process.
-- Display errors and final results.
+- Request a file path from the user.
+- Invoke file intake and validation.
+- Coordinate file identification and analysis.
+- Pass findings to the scoring module.
+- Generate and present the final report.
+- Handle relevant errors without unnecessarily exposing internal details.
 
-The main module should coordinate components rather than contain every file-analysis rule.
+The main module coordinates the application rather than implementing every analysis rule itself.
 
 ### 3.2 File Intake — `src/intake.py`
 
-The intake module performs initial validation and collects metadata.
+Validates the file before analysis.
 
 Responsibilities:
 
-- Check that the selected path exists.
-- Confirm that the path refers to a regular file.
-- Check the file extension against the supported list.
-- Reject empty files and files exceeding the configured size limit.
+- Check whether the path exists and refers to a file.
+- Validate the supported extension.
+- Reject empty files and files exceeding the 50 MB limit.
 - Calculate the SHA-256 hash.
-- Return the file metadata to the calling module.
+- Return file metadata for subsequent processing.
 
-A successful intake check means the file passed the initial checks. It does not mean the file is safe.
+Successful validation does not establish that a file is safe.
 
-### 3.3 Generic Analysis — `src/analysers/generic.py`
+### 3.3 Generic File Identification — `src/analysers/generic.py`
 
-The generic analyser performs checks that apply to multiple file formats.
+Provides reusable file-signature checks.
 
 Responsibilities:
 
-- Inspect file signatures where supported.
-- Compare detected file types with filename extensions.
-- Flag mismatches and unknown file types.
-- Identify relevant generic indicators.
-- Return findings in a consistent format.
+- Identify supported file formats using signature bytes.
+- Compare signatures against expected formats.
+- Report mismatches, unknown signatures, or cases requiring additional container checks.
+
+This module focuses on file identification rather than replacing the format-specific analysers.
 
 ### 3.4 PDF Analysis — `src/analysers/pdf.py`
 
-The PDF analyser focuses on PDF-specific structures and indicators.
+Searches PDF content for selected suspicious indicators, including:
 
-Potential checks include:
-
-- JavaScript-related PDF objects.
+- JavaScript-related markers.
 - Automatic-action indicators.
-- Embedded files where detectable.
-- Other selected suspicious PDF structures.
+- Embedded-file indicators.
+- Launch-action indicators.
+- Rich-media indicators.
 
-The analyser must inspect content without executing embedded actions.
+These checks are based on static content inspection. They do not execute PDF actions.
 
 ### 3.5 Office Analysis — `src/analysers/office.py`
 
-The Office analyser examines supported Microsoft Office formats.
+Examines supported Office document formats.
 
-Potential checks include:
+Responsibilities include checking for:
 
-- Macro-enabled file formats.
-- VBA macro-related indicators.
-- Embedded objects where detectable.
-- File structures that do not match the expected format.
+- VBA project and macro-related indicators.
+- Embedded-object indicators.
+- External relationship references.
+- Unexpected or incomplete document-container structures.
 
-The analyser must not execute document macros.
+Legacy Office formats receive limited analysis compared with modern Office containers.
 
 ### 3.6 Archive Analysis — `src/analysers/archive.py`
 
-The archive analyser examines ZIP archives and their entry metadata.
+Inspects ZIP archive entries and metadata.
 
-Potential checks include:
+Checks include:
 
-- Executable files inside archives.
-- Suspicious filenames.
-- Path traversal patterns.
-- Excessive entry counts or suspicious archive structures.
+- Suspicious file paths.
+- Executable and script entries.
+- Nested archives.
+- Encrypted entries.
+- Unusually high compression ratios.
 
-The initial design should avoid extracting archive contents unless necessary and should enforce safe resource limits.
+Archive processing uses resource limits to reduce the risk of excessive memory use or decompression workloads.
 
-### 3.7 Reputation — `src/analysers/reputation.py`
+### 3.7 Reputation Analysis — `src/analysers/reputation.py`
 
-The reputation module is intended to support optional hash-based reputation checks.
+This module is currently a placeholder for possible future hash-based reputation lookups.
 
-Responsibilities:
-
-- Accept a file hash.
-- Query an approved reputation source if configured.
-- Distinguish known, unknown and unavailable results.
-- Handle connection failures.
-- Avoid sharing file contents without explicit consent.
-
-An unavailable reputation service must not cause the entire local scan to fail.
+External reputation checks are not implemented in the current version. If introduced later, this feature should be optional, handle service failures, and clearly disclose any sharing of file hashes with external providers.
 
 ### 3.8 Risk Scoring — `src/scoring.py`
 
-The scoring module combines findings into an overall risk assessment.
+Converts findings into a numerical risk assessment.
 
 Responsibilities:
 
-- Accept findings from analysers.
-- Apply documented scoring rules.
-- Calculate a score.
+- Apply severity-based scoring rules.
+- Calculate a score capped at 100.
 - Assign a risk level.
-- Explain which findings contributed to the result.
+- Provide structured information about findings.
 
-The score is a heuristic assessment, not a definitive malware verdict.
+The score is a heuristic used to prioritise review. It is not a probability of infection or a definitive malware classification.
 
 ### 3.9 Reporting — `src/report.py`
 
-The reporting module presents the results.
+Formats scan results for presentation and storage.
 
 Responsibilities:
 
-- Include file metadata and the SHA-256 hash.
-- List findings and their severity.
-- Include the score and risk level.
-- Provide an explanation of the result.
-- Save a structured report, with JSON as the planned initial format.
+- Present file metadata and SHA-256 information.
+- Display findings and severity.
+- Include the risk score and risk level.
+- Communicate the limitations of static analysis.
+- Save structured JSON reports.
+
+Generated reports are stored in the `reports/` directory, which is excluded from Git tracking.
 
 ## 4. Data Flow
 
-The expected data flow is:
+The current scanning workflow follows these stages:
 
-1. The user supplies a file path.
-2. The intake module validates the file and calculates its hash.
-3. Generic checks inspect basic file characteristics.
-4. The appropriate format-specific analyser examines the file.
-5. Findings are passed to the scoring module.
-6. The scoring module calculates a risk assessment.
-7. The reporting module produces the final report.
-8. The main module presents the result to the user.
+1. **Input:** The user provides a file path.
+2. **Validation:** Intake checks the file's existence, type, size, and eligibility.
+3. **Identification:** Generic signature checks run where supported by the workflow.
+4. **Analysis:** The appropriate analyser examines the supported format.
+5. **Scoring:** Findings are evaluated using the configured scoring rules.
+6. **Reporting:** The report module formats the results.
+7. **Output:** The results are displayed in the terminal and saved as JSON.
 
-## 5. Design Principles
+If intake or another required stage fails, the application should report the error instead of treating the file as successfully scanned.
 
+## 5. Security Design Principles
+
+- **Static analysis:** The scanner does not intentionally execute submitted files.
+- **Input validation:** Unsupported, empty, oversized, and inaccessible files are handled through validation and error handling.
+- **File integrity:** SHA-256 identifies the contents of the file that was scanned.
+- **Resource limits:** File-size and archive-analysis limits help control resource consumption.
 - **Separation of concerns:** Each module has a defined responsibility.
-- **Modularity:** Analysers can be developed and tested independently.
-- **Error handling:** Invalid files and failed checks should produce understandable errors.
-- **Defensive design:** Files must not be executed during static analysis.
-- **Consistency:** Analysers should return findings in a standard structure.
-- **Transparency:** Risk scores and limitations should be explained.
-- **Privacy:** External reputation checks should be optional and should minimise data sharing.
+- **Consistent results:** Analysers return structured findings for downstream processing.
+- **Transparent reporting:** Scores, indicators, and limitations are communicated clearly.
+- **Privacy:** Future external reputation services should be optional and minimise data sharing.
+
+These controls reduce selected risks but do not make Safe-Open a fully isolated malware-analysis sandbox.
+
+## 6. Testing Architecture
+
+Automated tests are maintained in the `tests/` directory.
+
+The test suite covers:
+
+- File intake and validation.
+- File-signature detection.
+- PDF, Office, and archive analysis.
+- Risk scoring.
+- Report generation.
+- Integration workflows.
+
+Run the tests from the project root:
+
+```powershell
+python -m pytest -v
+```
+
+The latest recorded result was **46 passing tests**. The suite should be rerun before the final demonstration.
+
+## 7. Current Limitations
+
+- Static indicators can produce false positives and false negatives.
+- A clean report does not guarantee that a file is safe.
+- Legacy Office formats receive limited analysis.
+- External hash-reputation lookups are not implemented.
+- The current interface is command-line based.
+- The scanner does not replace antivirus software, dynamic analysis, or a properly isolated sandbox.
+
+## 8. Future Architecture
+
+Safe-Open may later support a web application, a desktop application, or both.
+
+The recommended approach is to keep the scanning engine independent of the user interface. A future design could separate:
+
+- **Scanning engine:** Existing intake, analysis, scoring, and reporting logic.
+- **Application interface:** A web or desktop interface that accepts user input and presents results.
+- **Service layer:** A controlled interface between the application and scanning engine.
+- **Security controls:** File isolation, upload limits, temporary-file handling, access controls, and safe report delivery.
+
+A future web application could use a Python web framework such as FastAPI. A desktop application could use PySide6. These are proposed technologies, not features of the current implementation.
+
+## 9. Completion Status
+
+The core command-line scanning workflow, analysers, scoring, report generation, and automated tests have been implemented.
+
+Documentation and final demonstration preparation remain part of the project completion process. Future reputation lookups and graphical interfaces are enhancements rather than completed features.
+
